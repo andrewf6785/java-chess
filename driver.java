@@ -7,10 +7,9 @@ public class driver {
 
         String server = null;
         for(int i=0; i<args.length; i++){
-            if(args[i].equals("--ascii"))continue;
-            if(args[i].equals("--online") && i+1<args.length)server=args[++i];
+            if(args[i].equals("--online"))server="https://hwx-chess-relay.onrender.com";
             else {
-                boardDisplay.finish("Usage: java driver [--ascii] [--online SERVER_URL]");
+                boardDisplay.finish("Usage: java -jar java-chess.jar [--online]");
                 return;
             }
         }
