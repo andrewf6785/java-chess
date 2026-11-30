@@ -40,6 +40,8 @@ public class boardDisplay extends JPanel {
     int[][] identifiers = new int[8][8];
     boolean[][] colors = new boolean[8][8];
     int round;
+    Boolean playerColor;
+    boolean waiting;
 
     String[][] drawings = {
         {""},
@@ -114,6 +116,7 @@ public class boardDisplay extends JPanel {
                 window = new JFrame("Chess - ASCII");
                 window.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
                 JPanel contents = new JPanel(new BorderLayout());
+                contents.setBackground(display.getBackground());
                 contents.add(display,BorderLayout.CENTER);
                 contents.add(display.controls,BorderLayout.EAST);
                 JPanel bottom = new JPanel();
@@ -136,7 +139,7 @@ public class boardDisplay extends JPanel {
             display.colors=colors;
             display.round=round;
             display.turn.setText((round%2==0 ? "White" : "Black")+" to move");
-            window.setTitle("Chess - ASCII | Round "+round);
+            if(!display.waiting)window.setTitle("Chess - ASCII | Round "+round);
             display.repaint();
         });
     }
@@ -162,6 +165,36 @@ public class boardDisplay extends JPanel {
         SwingUtilities.invokeLater(() -> {
             resignAction=action;
             display.resignButton.setEnabled(true);
+        });
+    }
+
+    public static void setPlayerView(boolean white){
+        SwingUtilities.invokeLater(() -> {
+            display.playerColor=white;
+            display.repaint();
+        });
+    }
+
+    public static void showWaiting(boolean waiting){
+        SwingUtilities.invokeLater(() -> {
+            display.waiting=waiting;
+            display.setVisible(!waiting);
+            display.controls.setVisible(!waiting);
+            display.resignButton.setText(waiting ? "Disconnect" : "Resign");
+            window.setTitle(waiting ? "Chess - Waiting for another player" : "Chess - ASCII | Round "+display.round);
+            window.getContentPane().revalidate();
+            window.getContentPane().repaint();
+        });
+    }
+
+    public static void reset(){
+        endReason=null;
+        input.clear();
+        SwingUtilities.invokeLater(() -> {
+            display.playerColor=null;
+            display.inputField.setText("");
+            display.inputField.setEnabled(false);
+            display.message.setText(" ");
         });
     }
 
@@ -206,6 +239,7 @@ public class boardDisplay extends JPanel {
         int square = Math.max(1,Math.min((getWidth()-80)/8,(getHeight()-110)/8));
         int startX = (getWidth()-square*8)/2;
         int startY = 60;
+        boolean whiteView = playerColor==null ? round%2==0 : playerColor;
 
         g.setFont(new Font(Font.MONOSPACED,Font.BOLD,16));
         g.setColor(new Color(243,238,219));
@@ -223,8 +257,10 @@ public class boardDisplay extends JPanel {
                 int y = startY+row*square;
                 g.setColor((row+column)%2==0 ? new Color(55,66,73) : new Color(38,48,55));
                 g.fillRect(x,y,square,square);
-                if(identifiers[row][column]>0){
-                    drawPiece(g,drawings[identifiers[row][column]],colors[row][column],x,y,square);
+                int boardRow = whiteView ? row : 7-row;
+                int boardColumn = whiteView ? column : 7-column;
+                if(identifiers[boardRow][boardColumn]>0){
+                    drawPiece(g,drawings[identifiers[boardRow][boardColumn]],colors[boardRow][boardColumn],x,y,square);
                 }
             }
         }
@@ -232,8 +268,8 @@ public class boardDisplay extends JPanel {
         g.setFont(new Font(Font.MONOSPACED,Font.BOLD,14));
         g.setColor(new Color(180,191,198));
         for(int i=0; i<8; i++){
-            g.drawString(""+(8-i),startX-23,startY+i*square+square/2+5);
-            g.drawString(""+(char)('a'+i),startX+i*square+square/2-4,startY+square*8+23);
+            g.drawString(""+(whiteView ? 8-i : i+1),startX-23,startY+i*square+square/2+5);
+            g.drawString(""+(char)(whiteView ? 'a'+i : 'h'-i),startX+i*square+square/2-4,startY+square*8+23);
         }
     }
 

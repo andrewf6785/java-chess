@@ -16,6 +16,7 @@ public class networkClient implements WebSocket.Listener {
     volatile WebSocket socket;
     volatile boolean white;
     volatile boolean started;
+    volatile boolean rematch;
     volatile long lastMessage = System.nanoTime();
     volatile int appliedPly;
     volatile String ending;
@@ -82,7 +83,11 @@ public class networkClient implements WebSocket.Listener {
             }
             else if(fields[0].equals("OK"))acknowledgements.offer(received);
             else if(fields[0].equals("MOVE"))moves.offer(fields);
-            else if(fields[0].equals("END"))end(result(fields[1],fields[2]),Integer.parseInt(fields[3]));
+            else if(fields[0].equals("END")){
+                rematch=(fields[2].equals("resigned") || fields[2].equals("disconnected"))
+                    && fields[1].equals(white ? "WHITE" : "BLACK");
+                end(result(fields[1],fields[2]),Integer.parseInt(fields[3]));
+            }
             else if(fields[0].equals("ERROR")){
                 write("DESYNC");
                 end("Server rejected a move. Game ended.",appliedPly);
@@ -189,6 +194,13 @@ public class networkClient implements WebSocket.Listener {
     public void finishGame(String reason) throws InterruptedException {
         write("FINISH "+reason);
         finished.take();
+    }
+
+    public void disconnect(){
+        rematch=false;
+        end("Disconnected from server.",appliedPly);
+        if(socket==null)connection.cancel(true);
+        close();
     }
 
     public void close(){

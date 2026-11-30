@@ -14,15 +14,27 @@ public class driver {
                 return;
             }
         }
+        while(true){
         if(server==null)boardDisplay.setResignAction(() -> boardDisplay.endGame("Player "+(boardDisplay.display.round%2==0 ? 2 : 1)+" wins by resignation!"));
         networkClient network = null;
         if(server!=null){
+            boardDisplay.showWaiting(true);
             boardDisplay.waitForOpponent("Connecting to the server...");
             try {
                 network = new networkClient(server);
                 networkClient online = network;
-                boardDisplay.setResignAction(online::resign);
-                if(online.waitForMatch())boardDisplay.showMessage("You are "+(online.white ? "White" : "Black")+".");
+                boardDisplay.setResignAction(() -> {
+                    if(boardDisplay.display.waiting){
+                        online.disconnect();
+                        boardDisplay.window.dispose();
+                    }
+                    else online.resign();
+                });
+                if(online.waitForMatch()){
+                    boardDisplay.setPlayerView(online.white);
+                    boardDisplay.showWaiting(false);
+                    boardDisplay.showMessage("You are "+(online.white ? "White" : "Black")+".");
+                }
             }
             catch(IllegalArgumentException error){
                 boardDisplay.endGame("Could not connect: use a valid server URL.");
@@ -181,8 +193,15 @@ public class driver {
         result+="Player 2 (Black): \n";
         result+=b.player2.printStats()+"\n";
         result+="Moves played: "+b.round;
+        boardDisplay.showWaiting(network!=null && network.rematch);
         boardDisplay.finish(result);
         if(network!=null)network.close();
+        if(network==null || !network.rematch)break;
+        boardDisplay.reset();
+        b = new board();
+        b.initializeBoard();
+        b.print();
+        }
     }
 
 }
