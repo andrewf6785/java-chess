@@ -5,12 +5,31 @@ public class driver {
         b.initializeBoard();
         b.print();
 
-        if(args.length>0 && !args[0].equals("--ascii")){
-            boardDisplay.finish("Usage: java driver [--ascii]");
-            return;
+        String server = null;
+        for(int i=0; i<args.length; i++){
+            if(args[i].equals("--ascii"))continue;
+            if(args[i].equals("--online") && i+1<args.length)server=args[++i];
+            else {
+                boardDisplay.finish("Usage: java driver [--ascii] [--online SERVER_URL]");
+                return;
+            }
+        }
+        if(server==null)boardDisplay.setResignAction(() -> boardDisplay.endGame("Player "+(boardDisplay.display.round%2==0 ? 2 : 1)+" wins by resignation!"));
+        networkClient network = null;
+        if(server!=null){
+            boardDisplay.waitForOpponent("Connecting to the server...");
+            try {
+                network = new networkClient(server);
+                networkClient online = network;
+                boardDisplay.setResignAction(online::resign);
+                if(online.waitForMatch())boardDisplay.showMessage("You are "+(online.white ? "White" : "Black")+".");
+            }
+            catch(IllegalArgumentException error){
+                boardDisplay.endGame("Could not connect: use a valid server URL.");
+            }
         }
         // main game loop
-        while(!b.gameOver()){
+        while(boardDisplay.endReason==null && !b.gameOver()){
             // for(int row =0, column =0; row<8; row++){
             // column =0;
             // while(column<8){
@@ -24,15 +43,25 @@ public class driver {
 
             b.print();
 
+            boolean localMove = network==null || network.white==(b.round%2==0);
+            String[] remoteMove = null;
+            if(!localMove){
+                boardDisplay.waitForOpponent("You are "+(network.white ? "White" : "Black")+". Waiting for your opponent...");
+                remoteMove=network.nextMove(b);
+                if(remoteMove==null)break;
+            }
+
 
             position movingPiece = new position();
             String prompt = "Piece to move (example, a1): ";
+            if(network!=null)prompt="You are "+(network.white ? "White" : "Black")+". "+prompt;
             if(b.spotInDanger(b.findKing(b.round%2==0),b.round%2!=0)){
                 prompt="Your king is in check! "+prompt;
             }
 
 
-            String in = boardDisplay.readInput(prompt);
+            String in = localMove ? boardDisplay.readInput(prompt) : remoteMove[0];
+            if(in==null || boardDisplay.endReason!=null)break;
             if(in.length()!=2 || in.charAt(0)<'a' || in.charAt(0)>'h' || in.charAt(1)<'1' || in.charAt(1)>'8'){
                 boardDisplay.showMessage("Enter a square from a1 to h8!");
                 continue;
@@ -51,7 +80,8 @@ public class driver {
             boardDisplay.showMessage("Moving "+b.whatOccupies(movingPiece).toString().substring(0,b.whatOccupies(movingPiece).toString().indexOf('@')));
 
 
-            String in2 = boardDisplay.readInput("Where to move piece: ");
+            String in2 = localMove ? boardDisplay.readInput("Where to move piece: ") : remoteMove[1];
+            if(in2==null || boardDisplay.endReason!=null)break;
             if(in2.length()!=2 || in2.charAt(0)<'a' || in2.charAt(0)>'h' || in2.charAt(1)<'1' || in2.charAt(1)>'8'){
                 boardDisplay.showMessage("Enter a square from a1 to h8!");
                 continue;
@@ -68,6 +98,17 @@ public class driver {
             }   
             if(b.move(locationToMove,b.whatOccupies(movingPiece))){ //if move is possible / nothing is in the way
                 piece moving = b.whatOccupies(movingPiece);
+                String promotion = "-";
+                if(moving.identifier==1 && (locationToMove.y==0 || locationToMove.y==7)){
+                    promotion = localMove ? boardDisplay.readInput("Promote pawn to queen, rook, bishop, or knight: ") : remoteMove[2];
+                    if(promotion==null)break;
+                    while(!promotion.equals("queen") && !promotion.equals("rook") && !promotion.equals("bishop") && !promotion.equals("knight")){
+                        promotion = boardDisplay.readInput("Choose queen, rook, bishop, or knight: ");
+                        if(promotion==null)break;
+                    }
+                }
+                if(boardDisplay.endReason!=null)break;
+                if(network!=null && localMove && !network.sendMove(b.round,in,in2,promotion))break;
                 position takenPosition = new position(locationToMove);
                 if(moving.identifier==1 && movingPiece.x!=locationToMove.x && b.whatOccupies(locationToMove).identifier==0){
                     takenPosition = new position(movingPiece.y,locationToMove.x); // en passant takes the adjacent pawn
@@ -103,10 +144,6 @@ public class driver {
                 if(moving.identifier==1 && Math.abs(locationToMove.y-movingPiece.y)==2)b.enPassantPawn=moving;
 
                 if(moving.identifier==1 && (locationToMove.y==0 || locationToMove.y==7)){
-                    String promotion = boardDisplay.readInput("Promote pawn to queen, rook, bishop, or knight: ");
-                    while(!promotion.equals("queen") && !promotion.equals("rook") && !promotion.equals("bishop") && !promotion.equals("knight")){
-                        promotion = boardDisplay.readInput("Choose queen, rook, bishop, or knight: ");
-                    }
                     piece promotedPiece;
                     if(promotion.equals("queen"))promotedPiece = new queen(locationToMove.y,locationToMove.x);
                     else if(promotion.equals("rook"))promotedPiece = new rook(locationToMove.y,locationToMove.x);
@@ -124,6 +161,7 @@ public class driver {
 
             boardDisplay.showMessage(in+" to "+in2);
             b.round++;
+            if(network!=null)network.applied(b.round);
             b.switchEmptySpacesColor();
 
 
@@ -131,9 +169,11 @@ public class driver {
 
             //continue;
         }
+        if(network!=null && boardDisplay.endReason==null)network.finishGame(b.checkmate(b.round%2==0) ? "CHECKMATE" : "STALEMATE");
         String result = "GAME OVER\n";
         b.print();
-        if(b.checkmate(b.round%2==0))result+="Player "+(b.round%2==0 ? 2 : 1)+" wins by checkmate!";
+        if(boardDisplay.endReason!=null)result+=boardDisplay.endReason;
+        else if(b.checkmate(b.round%2==0))result+="Player "+(b.round%2==0 ? 2 : 1)+" wins by checkmate!";
         else result+="Draw by stalemate!";
         result+="\n\nPlayer stats: \n";
         result+="Player 1 (White): \n";
@@ -142,6 +182,7 @@ public class driver {
         result+=b.player2.printStats()+"\n";
         result+="Moves played: "+b.round;
         boardDisplay.finish(result);
+        if(network!=null)network.close();
     }
 
 }

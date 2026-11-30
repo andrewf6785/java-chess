@@ -6,6 +6,7 @@ import javax.swing.JTextField;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.BorderFactory;
+import javax.swing.JButton;
 import java.awt.BorderLayout;
 import java.awt.GridBagLayout;
 import java.awt.Color;
@@ -17,6 +18,8 @@ import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 
@@ -24,12 +27,15 @@ public class boardDisplay extends JPanel {
     static boardDisplay display;
     static JFrame window;
     static BlockingQueue<String> input = new ArrayBlockingQueue<String>(1);
+    static volatile String endReason;
+    static Runnable resignAction;
 
     JPanel controls = new JPanel(new GridBagLayout());
     JLabel turn = new JLabel(" ",JLabel.CENTER);
     JLabel prompt = new JLabel(" ",JLabel.CENTER);
     JTextField inputField = new JTextField(14);
     JLabel message = new JLabel(" ",JLabel.CENTER);
+    JButton resignButton = new JButton("Resign");
 
     int[][] identifiers = new int[8][8];
     boolean[][] colors = new boolean[8][8];
@@ -69,7 +75,7 @@ public class boardDisplay extends JPanel {
         inputField.setBorder(BorderFactory.createLineBorder(new Color(100,120,130)));
         inputField.setEnabled(false);
         inputField.addActionListener(e -> {
-            if(!inputField.isEnabled())return;
+            if(endReason!=null || !inputField.isEnabled())return;
             input.offer(inputField.getText().trim());
             inputField.setText("");
             inputField.setEnabled(false);
@@ -83,6 +89,11 @@ public class boardDisplay extends JPanel {
         entry.add(Box.createVerticalStrut(12));
         entry.add(message);
         controls.add(entry);
+        resignButton.setEnabled(false);
+        resignButton.addActionListener(e -> {
+            resignButton.setEnabled(false);
+            resignAction.run();
+        });
     }
 
     public static void showBoard(board b){
@@ -105,7 +116,16 @@ public class boardDisplay extends JPanel {
                 JPanel contents = new JPanel(new BorderLayout());
                 contents.add(display,BorderLayout.CENTER);
                 contents.add(display.controls,BorderLayout.EAST);
+                JPanel bottom = new JPanel();
+                bottom.setBackground(display.getBackground());
+                bottom.add(display.resignButton);
+                contents.add(bottom,BorderLayout.SOUTH);
                 window.setContentPane(contents);
+                window.addWindowListener(new WindowAdapter(){
+                    public void windowClosing(WindowEvent e){
+                        if(resignAction!=null && display.resignButton.isEnabled() && endReason==null)resignAction.run();
+                    }
+                });
                 Rectangle screen = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
                 display.setPreferredSize(new Dimension(Math.min(1000,screen.width-380),Math.min(1000,screen.height-80)));
                 window.pack();
@@ -126,13 +146,41 @@ public class boardDisplay extends JPanel {
     }
 
     public static String readInput(String text) throws InterruptedException {
+        if(endReason!=null)return null;
         SwingUtilities.invokeLater(() -> {
+            if(endReason!=null)return;
             display.prompt.setText(formatText(text));
             display.inputField.setText("");
             display.inputField.setEnabled(true);
             display.inputField.requestFocusInWindow();
         });
-        return input.take();
+        String value = input.take();
+        return endReason==null ? value : null;
+    }
+
+    public static void setResignAction(Runnable action){
+        SwingUtilities.invokeLater(() -> {
+            resignAction=action;
+            display.resignButton.setEnabled(true);
+        });
+    }
+
+    public static void waitForOpponent(String text){
+        SwingUtilities.invokeLater(() -> {
+            display.inputField.setEnabled(false);
+            display.prompt.setText(formatText(text));
+        });
+    }
+
+    public static synchronized void endGame(String reason){
+        if(endReason!=null)return;
+        endReason=reason;
+        input.clear();
+        input.offer("\0"); // wake the driver if it is waiting for typed input
+        SwingUtilities.invokeLater(() -> {
+            display.inputField.setEnabled(false);
+            display.resignButton.setEnabled(false);
+        });
     }
 
     public static void showMessage(String text){
@@ -144,6 +192,7 @@ public class boardDisplay extends JPanel {
             display.turn.setText("GAME OVER");
             display.prompt.setText(" ");
             display.inputField.setEnabled(false);
+            display.resignButton.setEnabled(false);
             display.message.setText(formatText(text));
         });
     }
