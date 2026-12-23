@@ -1,6 +1,6 @@
 # Simple chess application in Java
 
-Download `java-chess.jar`, then run it from a terminal.
+[Download](https://github.com/andrewf6785/java-chess/releases) `java-chess.jar`, then run it from a terminal.
 
 ## Singleplayer
 
