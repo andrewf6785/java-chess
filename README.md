@@ -1,4 +1,4 @@
-# Simple chess application in Java
+# Simple chess application for Java 21
 
 [Download](https://github.com/andrewf6785/java-chess/releases) `java-chess.jar`, then run it from a terminal.
 
